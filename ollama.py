@@ -7,6 +7,7 @@ Flow:
 """
 
 import json, re, time
+import logging
 import urllib.request, urllib.error
 
 from config import OLLAMA_URL, OLLAMA_MODEL, repo_name
@@ -14,6 +15,55 @@ from config import OLLAMA_URL, OLLAMA_MODEL, repo_name
 MAX_RETRIES   = 3
 BASE_DELAY    = 2   # seconds, doubles each retry
 REQUEST_TIMEOUT = 180  # seconds per attempt
+
+logger = logging.getLogger(__name__)
+
+_PR_ANALYSIS_FIELDS = (
+    "approach",
+    "what_changed",
+    "strengths",
+    "weaknesses",
+    "outcome_if_merged",
+    "open_questions",
+    "risk",
+    "summary",
+)
+_GROUP_TEXT_FIELDS = (
+    "shared_problem",
+    "shared_goal",
+    "why_they_conflict",
+    "if_merge_sequence",
+    "recommendation",
+    "preferred_pr",
+    "problem_category",
+)
+
+
+def _is_valid_pr_analysis(analysis: object) -> bool:
+    """Require the field types the renderer expects from a PR analysis."""
+    return (
+        isinstance(analysis, dict)
+        and all(isinstance(analysis.get(field), str) for field in _PR_ANALYSIS_FIELDS)
+        and analysis["risk"] in {"low", "medium", "high"}
+    )
+
+
+def _is_valid_group_analysis(analysis: object, pr_numbers: set[int]) -> bool:
+    """Reject malformed group data before grouping.py distributes its analyses."""
+    if not isinstance(analysis, dict):
+        return False
+    entries = analysis.get("pr_analyses")
+    if not isinstance(entries, list):
+        return False
+    return (
+        all(isinstance(analysis.get(field, ""), str) for field in _GROUP_TEXT_FIELDS)
+        and all(
+            _is_valid_pr_analysis(entry)
+            and type(entry.get("pr_number")) is int
+            and entry["pr_number"] in pr_numbers
+            for entry in entries
+        )
+    )
 
 
 def _escape_stray_quotes(text):
@@ -286,6 +336,9 @@ Respond ONLY with a JSON object. No explanation. No markdown fences.
 }}"""
 
     result = _call(prompt)
+    if not _is_valid_group_analysis(result, {pr["number"] for pr in prs_in_group}):
+        logger.warning("Invalid Ollama group analysis; using the existing group fallback")
+        return None
     return result
 
 
@@ -316,7 +369,8 @@ Respond ONLY with a JSON object. No explanation. No markdown fences.
 }}"""
 
     result = _call(prompt)
-    if not result:
+    if not _is_valid_pr_analysis(result):
+        logger.warning("Invalid Ollama analysis for PR #%s; using fallback", pr["number"])
         return {
             "approach": "Could not analyse.", "what_changed": pr["title"],
             "strengths": "Unknown", "weaknesses": "Unknown",
