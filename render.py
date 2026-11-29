@@ -15,11 +15,15 @@ def e(s):
     return str(s).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace('"','&quot;')
 
 def risk_badge(risk):
-    c = RISK_COLOR.get(risk, "#888")
-    return f'<span style="background:{c};color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600">{risk.capitalize()} Risk</span>'
+    if not risk or not isinstance(risk, str):
+        risk = "medium"
+    risk_clean = risk.strip().lower()
+    c = RISK_COLOR.get(risk_clean, "#888")
+    label = risk_clean.capitalize() if risk_clean in RISK_COLOR else (risk.strip().capitalize() if risk.strip() else "Medium")
+    return f'<span style="background:{c};color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600">{label} Risk</span>'
 
 def bullet_list(text, color="#374151"):
-    if not text:
+    if not text or not isinstance(text, str):
         return ""
     items = [t.strip() for t in text.split("|") if t.strip()]
     return "<ul style='margin:6px 0 6px 18px'>" + "".join(
@@ -50,60 +54,62 @@ def cr_to_html(cr):
     return "\n".join(parts)
 
 def pr_detail_block(pr, color="#1d4ed8"):
-    a         = pr["analysis"]
+    a         = pr.get("analysis") or {}
+    files     = pr.get("files") or []
     files_html = "".join(
         f'<span style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:11px;margin:2px;display:inline-block;font-family:monospace">{f}</span>'
-        for f in pr["files"][:12]
-    ) + (f'<span style="font-size:11px;color:#6b7280"> +{len(pr["files"])-12} more</span>' if len(pr["files"]) > 12 else "")
+        for f in files[:12]
+    ) + (f'<span style="font-size:11px;color:#6b7280"> +{len(files)-12} more</span>' if len(files) > 12 else "")
 
+    risk = a.get("risk") or "medium"
     return f"""
     <div style="border:2px solid {color};border-radius:10px;padding:18px;background:#fff">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <a href="https://github.com/{REPO}/pull/{pr['number']}" target="_blank" rel="noopener noreferrer"
                style="font-size:15px;font-weight:800;color:{color};text-decoration:none">
-                PR #{pr['number']} &mdash; {e(pr['title'])}
+                PR #{pr['number']} &mdash; {e(pr.get('title', ''))}
             </a>
-            {risk_badge(a.get('risk','medium'))}
+            {risk_badge(risk)}
         </div>
         <div style="font-size:12px;color:#6b7280;margin-bottom:12px">
-            &#128100; <strong>{e(pr['author'])}</strong> &middot; {pr['created_at'][:10]}
+            &#128100; <strong>{e(pr.get('author', ''))}</strong> &middot; {str(pr.get('created_at', ''))[:10]}
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
             <div style="background:#f9fafb;border-radius:8px;padding:12px">
                 <div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;margin-bottom:5px">Problem</div>
-                <div style="font-size:13px;color:#111">{e(a.get('problem',''))}</div>
+                <div style="font-size:13px;color:#111">{e(a.get('problem') or '')}</div>
             </div>
             <div style="background:#f9fafb;border-radius:8px;padding:12px">
                 <div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;margin-bottom:5px">Approach</div>
-                <div style="font-size:13px;color:#111">{e(a.get('approach',''))}</div>
+                <div style="font-size:13px;color:#111">{e(a.get('approach') or '')}</div>
             </div>
         </div>
 
         <div style="margin-bottom:10px">
             <div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;margin-bottom:4px">What Changed</div>
-            {bullet_list(a.get('what_changed',''))}
+            {bullet_list(a.get('what_changed') or '')}
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
             <div style="background:#f0fdf4;border-radius:8px;padding:10px">
                 <div style="font-size:11px;font-weight:700;color:#15803d;text-transform:uppercase;margin-bottom:4px">&#10003; Strengths</div>
-                <div style="font-size:13px;color:#374151">{e(a.get('strengths',''))}</div>
+                <div style="font-size:13px;color:#374151">{e(a.get('strengths') or '')}</div>
             </div>
             <div style="background:#fef2f2;border-radius:8px;padding:10px">
                 <div style="font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;margin-bottom:4px">&#10007; Weaknesses</div>
-                <div style="font-size:13px;color:#374151">{e(a.get('weaknesses',''))}</div>
+                <div style="font-size:13px;color:#374151">{e(a.get('weaknesses') or '')}</div>
             </div>
         </div>
 
         <div style="background:#eff6ff;border-radius:8px;padding:10px;margin-bottom:10px">
             <div style="font-size:11px;font-weight:700;color:#1d4ed8;text-transform:uppercase;margin-bottom:4px">&#128269; Outcome If Merged</div>
-            <div style="font-size:13px;color:#1e3a5f">{e(a.get('outcome_if_merged',''))}</div>
+            <div style="font-size:13px;color:#1e3a5f">{e(a.get('outcome_if_merged') or '')}</div>
         </div>
 
         <div style="margin-bottom:10px">
             <div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;margin-bottom:4px">&#10067; Open Questions for mentor</div>
-            {bullet_list(a.get('open_questions',''), '#92400e') if a.get('open_questions') else '<div style="font-size:13px;color:#9ca3af">None flagged.</div>'}
+            {bullet_list(a.get('open_questions') or '', '#92400e') if a.get('open_questions') else '<div style="font-size:13px;color:#9ca3af">None flagged.</div>'}
         </div>
 
         <div style="margin-bottom:10px">{files_html}</div>
@@ -171,9 +177,14 @@ def _svg_tree(group, gi):
 
         for i, (pr, y) in enumerate(zip(prs, ys)):
             col  = PR_COLORS[i % len(PR_COLORS)]
-            risk = pr.get("analysis", {}).get("risk", "medium")
+            a    = pr.get("analysis") or {}
+            risk = a.get("risk") or "medium"
+            if not isinstance(risk, str) or risk.lower() not in RISK_COLOR:
+                risk = "medium"
+            else:
+                risk = risk.lower()
             rc   = RISK_COLOR.get(risk, "#888")
-            summ = e(pr.get("analysis", {}).get("summary", pr["title"])[:40])
+            summ = e((a.get("summary") or pr.get("title", ""))[:40])
 
             # root → PR node
             svg.append(f'''
@@ -207,9 +218,14 @@ def _svg_tree(group, gi):
 
         for i, (pr, y) in enumerate(zip(prs, ys)):
             col  = PR_COLORS[i % len(PR_COLORS)]
-            risk = pr.get("analysis", {}).get("risk", "medium")
+            a    = pr.get("analysis") or {}
+            risk = a.get("risk") or "medium"
+            if not isinstance(risk, str) or risk.lower() not in RISK_COLOR:
+                risk = "medium"
+            else:
+                risk = risk.lower()
             rc   = RISK_COLOR.get(risk, "#888")
-            summ = e(pr.get("analysis", {}).get("summary", pr["title"])[:40])
+            summ = e((a.get("summary") or pr.get("title", ""))[:40])
             outc = e(pr.get("analysis", {}).get("outcome_if_merged", "")[:50])
 
             # root → PR node
