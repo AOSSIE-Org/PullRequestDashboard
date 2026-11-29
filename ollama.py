@@ -286,6 +286,24 @@ Respond ONLY with a JSON object. No explanation. No markdown fences.
 }}"""
 
     result = _call(prompt)
+    if not isinstance(result, dict):
+        return {}
+
+    # Validate pr_analyses if present
+    pr_analyses = result.get("pr_analyses")
+    if isinstance(pr_analyses, list):
+        cleaned_analyses = []
+        for pa in pr_analyses:
+            if isinstance(pa, dict):
+                cleaned_pa = dict(pa)
+                risk = cleaned_pa.get("risk")
+                if not risk or not isinstance(risk, str) or risk.strip().lower() not in ("low", "medium", "high"):
+                    cleaned_pa["risk"] = "medium"
+                else:
+                    cleaned_pa["risk"] = risk.strip().lower()
+                cleaned_analyses.append(cleaned_pa)
+        result["pr_analyses"] = cleaned_analyses
+
     return result
 
 
@@ -316,11 +334,31 @@ Respond ONLY with a JSON object. No explanation. No markdown fences.
 }}"""
 
     result = _call(prompt)
-    if not result:
-        return {
-            "approach": "Could not analyse.", "what_changed": pr["title"],
-            "strengths": "Unknown", "weaknesses": "Unknown",
-            "outcome_if_merged": "Unknown", "open_questions": "",
-            "risk": "medium", "summary": pr["title"]
-        }
-    return result
+    fallback = {
+        "approach": "Could not analyse.",
+        "what_changed": pr.get("title", "Unknown"),
+        "strengths": "Unknown",
+        "weaknesses": "Unknown",
+        "outcome_if_merged": "Unknown",
+        "open_questions": "",
+        "risk": "medium",
+        "summary": pr.get("title", "Unknown"),
+    }
+
+    if not isinstance(result, dict):
+        return fallback
+
+    cleaned = {}
+    for k, default_val in fallback.items():
+        val = result.get(k)
+        if val is None or not str(val).strip():
+            cleaned[k] = default_val
+        else:
+            cleaned[k] = str(val).strip()
+
+    if cleaned["risk"].lower() not in ("low", "medium", "high"):
+        cleaned["risk"] = "medium"
+    else:
+        cleaned["risk"] = cleaned["risk"].lower()
+
+    return cleaned

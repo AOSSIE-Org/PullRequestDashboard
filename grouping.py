@@ -87,8 +87,14 @@ def resolve_groups(pr_data, repo_context=""):
             pr_by_num = {p["number"]: p for p in prs}
             for pa in group_analysis["pr_analyses"]:
                 n = pa.get("pr_number")
-                if n in pr_by_num:
-                    pr_by_num[n]["analysis"] = pa
+                if n in pr_by_num and isinstance(pa, dict):
+                    cleaned_pa = dict(pa)
+                    risk = cleaned_pa.get("risk")
+                    if not risk or not isinstance(risk, str) or risk.strip().lower() not in ("low", "medium", "high"):
+                        cleaned_pa["risk"] = "medium"
+                    else:
+                        cleaned_pa["risk"] = risk.strip().lower()
+                    pr_by_num[n]["analysis"] = cleaned_pa
 
         # Use avg similarity to guess duplicate vs conflict (NLI will improve this later)
         avg_sim = float(similarity_matrix[cluster[0]][cluster[1]]) if len(cluster) > 1 else 0
