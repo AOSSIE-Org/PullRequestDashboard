@@ -56,24 +56,36 @@ def gh(endpoint):
         return []
 
 
-def gh_paginate(endpoint):
-    code, stdout, _ = _gh_run(
-        ["gh", "api", "--paginate", f"https://api.github.com/{endpoint}"]
+def gh_paginate(endpoint: str, strict: bool = False) -> list:
+    """Fetch every page of a GitHub list endpoint.
+
+    With strict set, a failed call or unparsable response raises RuntimeError so
+    callers can tell a real API failure from an endpoint that is genuinely empty.
+    """
+    code, stdout, stderr = _gh_run(
+        ["gh", "api", "--paginate", "--slurp", f"https://api.github.com/{endpoint}"]
     )
     if code != 0:
+        if strict:
+            raise RuntimeError(
+                f"gh api --paginate {endpoint} failed: {stderr.strip()[:160]}"
+            )
         return []
     text = stdout.strip()
     if not text:
         return []
     try:
-        return json.loads(text)
+        pages = json.loads(text)
     except json.JSONDecodeError:
-        try:
-            text = "[" + text.replace("][", ",") + "]"
-            flat = json.loads(text)
-            return [i for sub in flat for i in sub] if flat and isinstance(flat[0], list) else flat
-        except Exception:
-            return []
+        if strict:
+            raise RuntimeError(f"could not parse paginated response for {endpoint}")
+        return []
+    if not isinstance(pages, list):
+        return []
+    # --slurp wraps each page in its own list; flatten them into one list.
+    if pages and isinstance(pages[0], list):
+        return [item for page in pages for item in page]
+    return pages
 
 
 def fetch_prs():
@@ -82,8 +94,9 @@ def fetch_prs():
     return prs if isinstance(prs, list) else []
 
 
-def fetch_pr_files(n):
-    files = gh(f"repos/{REPO}/pulls/{n}/files?per_page=100")
+def fetch_pr_files(n: int) -> list[str]:
+    """Return every changed file in a PR, following GitHub's pagination."""
+    files = gh_paginate(f"repos/{REPO}/pulls/{n}/files?per_page=100", strict=True)
     return [f["filename"] for f in files] if isinstance(files, list) else []
 
 
