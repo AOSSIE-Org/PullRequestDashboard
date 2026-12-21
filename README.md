@@ -94,9 +94,32 @@ Grouping sensitivity is set by `THRESHOLD` and `MIN_SIZE` at the top of [`groupi
 
 ---
 
+## 🛠️ Development
+
+Before committing, make sure your code passes the linting and style checks. We use `pre-commit` to validate code formatting and hygiene:
+
+```bash
+# Install pre-commit
+pip install pre-commit
+pre-commit install
+
+# Run checks on all files
+pre-commit run --all-files
+```
+
+Code style:
+
+* **PEP 8 Compliance**: Follow the PEP 8 style guide for formatting and conventions.
+* **Formatting**: We use `black` style formatting (enforced via pre-commit hooks).
+* **Type Hints**: Use type hints where applicable (e.g., `def load_context() -> str`).
+* **Docstrings**: Write descriptive docstrings for functions, methods, and classes explaining their input parameters and return types.
+* Remove `print` statements and debugging logs before committing; use the standard Python logger or appropriate UI printouts instead.
+
+---
+
 ## 🙌 Contributing
 
-Contributions are welcome. See the [Contribution Guidelines](./CONTRIBUTING.md).
+Contributions are welcome. See the [Contribution Guidelines](./CONTRIBUTING.md), and post your PR and issue updates in the [project's Discord channel](https://discord.com/channels/1022871757289422898/1458764598562783323).
 
 ---
 
