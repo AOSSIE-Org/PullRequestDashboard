@@ -5,6 +5,7 @@ markdown_comment.py — format and publish conflict-summary comments to GitHub P
 import json
 import os
 import time
+from dataclasses import dataclass
 
 from config import REPO
 from github import (
@@ -80,8 +81,11 @@ def save_published_groups(
     """Persist published conflict-group PR lists for a repo to the JSON cache."""
     cache = _load_cache(cache_path)
     cache[repo] = group_keys
-    with open(cache_path, "w", encoding="utf-8") as f:
-        json.dump(cache, f, indent=2)
+    try:
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(cache, f, indent=2)
+    except OSError as e:
+        print(f"  WARNING: could not save conflict cache to {cache_path}: {e}")
 
 
 def format_conflict_comment(
@@ -108,11 +112,8 @@ def format_conflict_comment(
         or group.get("problem")
         or "Potential overlap detected."
     )
-    recommendation = (
-        analysis.get("recommendation")
-        or analysis.get("if_merge_sequence")
-        or "Review overlapping PRs together before merging."
-    )
+    merge_sequence = (analysis.get("if_merge_sequence") or "").strip()
+    recommendation = (analysis.get("recommendation") or "").strip()
 
     lines = [
         f"### ⚠️ {BOT_MARKER}",
@@ -124,9 +125,15 @@ def format_conflict_comment(
         f"| **Conflicting PR(s)** | {others_str} |",
         "",
         f"**Reason:** {reason}",
-        "",
-        f"> **Recommendation:** {recommendation}",
     ]
+    if merge_sequence:
+        lines.extend(["", f"**Merge order:** {merge_sequence}"])
+    if recommendation:
+        lines.extend(["", f"> **Recommendation:** {recommendation}"])
+    elif not merge_sequence:
+        lines.extend(
+            ["", "> **Recommendation:** Review overlapping PRs together before merging."]
+        )
     return "\n".join(lines)
 
 
@@ -166,13 +173,23 @@ def partition_conflict_groups(
     return active_groups, skipped_groups
 
 
+@dataclass
+class _PlannedComment:
+    """Resolved comment action for a single PR."""
+
+    pr_number: int
+    group: dict
+    body: str
+    comment_id: int | None
+
+
 def _build_comment_plan(
     targets: list[tuple[int, dict]],
     repo: str,
     author_login: str,
-) -> tuple[list[tuple[int, dict, str, int | None]], set[tuple[int, ...]], int]:
+) -> tuple[list[_PlannedComment], set[tuple[int, ...]], int]:
     """Fetch existing comments once, preview each action, and return the write plan."""
-    plan: list[tuple[int, dict, str, int | None]] = []
+    plan: list[_PlannedComment] = []
     failed_group_keys: set[tuple[int, ...]] = set()
     skipped_fetch_count = 0
 
@@ -195,18 +212,18 @@ def _build_comment_plan(
             else "POST new comment"
         )
         print(f"\n  Would {action} on PR #{pr_number}:\n{body}")
-        plan.append((pr_number, group, body, comment_id))
+        plan.append(_PlannedComment(pr_number, group, body, comment_id))
 
     return plan, failed_group_keys, skipped_fetch_count
 
 
 def _confirm_publish(
-    plan: list[tuple[int, dict, str, int | None]],
+    plan: list[_PlannedComment],
     skipped_group_count: int,
     skipped_pr_count: int,
 ) -> bool:
     """List planned PR targets and ask the user before writing to GitHub."""
-    pr_list = ", ".join(f"#{num}" for num, _, _, _ in plan)
+    pr_list = ", ".join(f"#{item.pr_number}" for item in plan)
     skip_note = (
         f" ({skipped_group_count} unchanged group(s) / {skipped_pr_count} PR(s) skipped)"
         if skipped_group_count
@@ -221,46 +238,32 @@ def _confirm_publish(
 
 
 def _apply_plan(
-    plan: list[tuple[int, dict, str, int | None]],
+    plan: list[_PlannedComment],
 ) -> tuple[int, int, set[tuple[int, ...]]]:
     """Post or update comments from the previewed plan with pacing between writes."""
     published_count = 0
     failed_count = 0
     failed_group_keys: set[tuple[int, ...]] = set()
 
-    for idx, (pr_number, group, body, comment_id) in enumerate(plan):
-        if comment_id is not None:
-            ok = update_pr_comment(comment_id, body)
+    for idx, item in enumerate(plan):
+        if item.comment_id is not None:
+            ok = update_pr_comment(item.comment_id, item.body)
             action = "Updated" if ok else "Failed to update"
         else:
-            ok = post_pr_comment(pr_number, body)
+            ok = post_pr_comment(item.pr_number, item.body)
             action = "Posted" if ok else "Failed to post"
 
         if ok:
             published_count += 1
         else:
-            failed_group_keys.add(tuple(_group_key(group)))
+            failed_group_keys.add(tuple(_group_key(item.group)))
             failed_count += 1
 
-        print(f"  {action} comment on PR #{pr_number}")
+        print(f"  {action} comment on PR #{item.pr_number}")
         if idx < len(plan) - 1:
             time.sleep(COMMENT_DELAY_SECONDS)
 
     return published_count, failed_count, failed_group_keys
-
-
-def _print_summary(
-    total_groups: int,
-    total_prs: int,
-    skipped_groups: int,
-    skipped_prs: int,
-    label: str,
-    value: str,
-) -> None:
-    """Print the end-of-run conflict comment summary."""
-    print(f"\n  Total conflict groups  : {total_groups} ({total_prs} PRs)")
-    print(f"  Skipped (unchanged)    : {skipped_groups} group(s) ({skipped_prs} PRs)")
-    print(f"  {label:<23}: {value}")
 
 
 def publish_conflict_comments(
@@ -284,14 +287,9 @@ def publish_conflict_comments(
     ]
 
     def summary(label: str, value: str) -> None:
-        _print_summary(
-            len(conflict_groups),
-            total_prs,
-            len(skipped_groups),
-            skipped_prs,
-            label,
-            value,
-        )
+        print(f"\n  Total conflict groups  : {len(conflict_groups)} ({total_prs} PRs)")
+        print(f"  Skipped (unchanged)    : {len(skipped_groups)} group(s) ({skipped_prs} PRs)")
+        print(f"  {label:<23}: {value}")
 
     if not targets:
         print("  No new or changed conflict groups to comment on.")
