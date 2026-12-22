@@ -332,3 +332,4 @@ conflicts_tree.html
 isolated_prs.html
 .env
 .commandcode/
+.pr_conflict_cache.json

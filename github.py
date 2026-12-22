@@ -184,3 +184,59 @@ def check_gh_auth():
         capture_output=True, encoding="utf-8", errors="replace"
     )
     return result.returncode == 0
+
+
+def fetch_authenticated_login() -> str | None:
+    """Return the GitHub login of the currently authenticated gh user, or None on error."""
+    code, stdout, _ = _gh_run(["gh", "api", "user", "--jq", ".login"])
+    if code != 0:
+        return None
+    login = stdout.strip()
+    return login or None
+
+
+def fetch_pr_comments(pr_number: int) -> list[dict] | None:
+    """Fetch all issue comments on a pull request. Returns None on API/parse failure."""
+    code, stdout, _ = _gh_run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            f"https://api.github.com/repos/{REPO}/issues/{pr_number}/comments?per_page=100",
+        ]
+    )
+    if code != 0:
+        return None
+    text = stdout.strip()
+    if not text:
+        return []
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        try:
+            merged = "[" + text.replace("][", ",") + "]"
+            flat = json.loads(merged)
+            data = (
+                [i for sub in flat for i in sub]
+                if flat and isinstance(flat[0], list)
+                else flat
+            )
+        except Exception:
+            return None
+    return data if isinstance(data, list) else None
+
+
+def post_pr_comment(pr_number: int, body: str) -> bool:
+    """Post a new comment on a pull request. Returns True on success."""
+    code, _, _ = _gh_run(
+        [ "gh", "api", "-X", "POST", f"repos/{REPO}/issues/{pr_number}/comments", "-f", f"body={body}" ]
+    )
+    return code == 0
+
+
+def update_pr_comment(comment_id: int, body: str) -> bool:
+    """Update an existing pull request comment by ID. Returns True on success."""
+    code, _, _ = _gh_run(
+        [ "gh", "api", "-X", "PATCH", f"repos/{REPO}/issues/comments/{comment_id}", "-f", f"body={body}", ]
+    )
+    return code == 0
