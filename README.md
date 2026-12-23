@@ -82,7 +82,7 @@ If you'd rather see conflict warnings right on the pull requests instead of swit
 python main.py your-org/your-repo --post-comments   # or -pc
 ```
 
-It prints a preview of each comment first (and whether it will post a new comment or update an existing one), then asks for confirmation (`[y/N]`) before touching GitHub. If a PR already has one of your comments from an earlier run, it updates that comment instead of leaving a duplicate. It also remembers which groups you've already commented on in `.pr_conflict_cache.json`, so re-running won't spam PRs whose conflicts haven't grown (even if one of the PRs gets closed). You'll just need a `gh` login with permission to comment on the repo.
+It prints a preview of each comment first (and whether it will post a new comment or update an existing one), then asks for confirmation (`[y/N]`) before touching GitHub. If a PR already has one of your comments from an earlier run, it updates that comment instead of leaving a duplicate. It also remembers which groups you've already commented on in `.pr_conflict_cache.json`, so re-running won't spam PRs whose group hasn't changed. You'll just need a `gh` login with permission to comment on the repo.
 
 ### Optional settings
 

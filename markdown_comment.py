@@ -42,19 +42,13 @@ def _group_key(group: dict) -> list[int]:
 def _merge_group_keys(
     previous_groups: list[list[int]], new_groups: list[list[int]]
 ) -> list[list[int]]:
-    """Merge newly published groups with cached ones, keeping only maximal groups."""
+    """Merge newly published groups with cached ones, deduplicating identical keys."""
     normalized: set[tuple[int, ...]] = set()
     for group in (*previous_groups, *new_groups):
         key = tuple(sorted(set(group)))
         if key:
             normalized.add(key)
-
-    key_sets = [set(k) for k in normalized]
-    return [
-        list(k)
-        for k in sorted(normalized)
-        if not any(set(k) < other for other in key_sets)
-    ]
+    return [list(k) for k in sorted(normalized)]
 
 
 def _load_cache(cache_path: str = CACHE_FILE) -> dict:
@@ -151,12 +145,11 @@ def find_bot_comment_id(comments: list[dict], author_login: str) -> int | None:
 
 
 def is_group_unchanged(group: dict, previous_groups: list[list[int]]) -> bool:
-    """Return True if all PRs in group already belong to a previously published group."""
+    """Return True if the exact same set of PRs was already published."""
     key_set = set(_group_key(group))
     if not key_set:
         return False
-    # latest closed PRs could reduce the number of PRs in the group, so we check for subset instead of equality.
-    return any(key_set.issubset(prev) for prev in previous_groups if prev)
+    return any(key_set == set(prev) for prev in previous_groups if prev)
 
 
 def partition_conflict_groups(

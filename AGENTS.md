@@ -37,7 +37,7 @@ Configuration lives in `config.py`, read from the command line, then `.env`, the
 - `grouping.py` — embeds PR titles/review summaries with `sentence-transformers`
   (`all-MiniLM-L6-v2`) and clusters them into conflict groups.
 - `markdown_comment.py` — formats concise conflict-summary PR comments (`PR_CONFLICT_BOT`
-  marker, risk badge, linked conflicting PRs, reason, recommendation), skips unchanged/shrunk
+  marker, risk badge, linked conflicting PRs, reason, recommendation), skips unchanged
   groups using `.pr_conflict_cache.json` (gitignored), updates existing comments authored by the
   authenticated `gh` user, and previews comments before prompting `[y/N]`.
 - `ollama.py` — local model calls for per-group and per-isolated-PR analysis, with lenient JSON
