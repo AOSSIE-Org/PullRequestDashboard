@@ -15,11 +15,14 @@ def e(s):
     return str(s).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace('"','&quot;')
 
 def risk_badge(risk):
-    c = RISK_COLOR.get(risk, "#888")
+    risk = risk.lower() if isinstance(risk, str) else "medium"
+    if risk not in RISK_COLOR:
+        risk = "medium"
+    c = RISK_COLOR[risk]
     return f'<span style="background:{c};color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600">{risk.capitalize()} Risk</span>'
 
 def bullet_list(text, color="#374151"):
-    if not text:
+    if not isinstance(text, str) or not text:
         return ""
     items = [t.strip() for t in text.split("|") if t.strip()]
     return "<ul style='margin:6px 0 6px 18px'>" + "".join(
@@ -50,7 +53,9 @@ def cr_to_html(cr):
     return "\n".join(parts)
 
 def pr_detail_block(pr, color="#1d4ed8"):
-    a         = pr["analysis"]
+    a         = pr.get("analysis") or {}
+    if not isinstance(a, dict):
+        a = {}
     files_html = "".join(
         f'<span style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:11px;margin:2px;display:inline-block;font-family:monospace">{f}</span>'
         for f in pr["files"][:12]
