@@ -286,6 +286,42 @@ Respond ONLY with a JSON object. No explanation. No markdown fences.
 }}"""
 
     result = _call(prompt)
+
+    required_group_fields = (
+        "shared_problem", "shared_goal", "why_they_conflict",
+        "if_merge_sequence", "recommendation", "preferred_pr"
+    )
+    required_pr_fields = (
+        "approach", "what_changed", "strengths", "weaknesses",
+        "outcome_if_merged", "open_questions", "summary"
+    )
+    valid_risks = {"low", "medium", "high"}
+
+    if (
+        not isinstance(result, dict)
+        or any(not isinstance(result.get(field), str)
+               for field in required_group_fields)
+        or not isinstance(result.get("pr_analyses"), list)
+    ):
+        return None
+
+    validated_analyses = []
+    for analysis in result["pr_analyses"]:
+        if (
+            not isinstance(analysis, dict)
+            or not isinstance(analysis.get("pr_number"), int)
+            or isinstance(analysis.get("pr_number"), bool)
+            or any(not isinstance(analysis.get(field), str)
+                   for field in required_pr_fields)
+            or not isinstance(analysis.get("risk"), str)
+            or analysis["risk"].lower() not in valid_risks
+        ):
+            return None
+
+        analysis["risk"] = analysis["risk"].lower()
+        validated_analyses.append(analysis)
+
+    result["pr_analyses"] = validated_analyses
     return result
 
 
@@ -316,11 +352,29 @@ Respond ONLY with a JSON object. No explanation. No markdown fences.
 }}"""
 
     result = _call(prompt)
-    if not result:
+
+    required_fields = (
+        "approach", "what_changed", "strengths", "weaknesses",
+        "outcome_if_merged", "open_questions", "summary"
+    )
+    valid_risks = {"low", "medium", "high"}
+
+    if (
+        not isinstance(result, dict)
+        or any(not isinstance(result.get(field), str) for field in required_fields)
+        or not isinstance(result.get("risk"), str)
+        or result["risk"].lower() not in valid_risks
+    ):
         return {
-            "approach": "Could not analyse.", "what_changed": pr["title"],
-            "strengths": "Unknown", "weaknesses": "Unknown",
-            "outcome_if_merged": "Unknown", "open_questions": "",
-            "risk": "medium", "summary": pr["title"]
+            "approach": "Could not analyse.",
+            "what_changed": pr["title"],
+            "strengths": "Unknown",
+            "weaknesses": "Unknown",
+            "outcome_if_merged": "Unknown",
+            "open_questions": "",
+            "risk": "medium",
+            "summary": f"Analysis unavailable: invalid model response for PR #{pr['number']}."
         }
+
+    result["risk"] = result["risk"].lower()
     return result
