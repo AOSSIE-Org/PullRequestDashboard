@@ -161,7 +161,7 @@ def fetch_repo_context():
         with open(CONTEXT_FILE, "r", encoding="utf-8") as f:
             return f.read().strip(), "context.md"
     for path in ("AGENTS.md", "README.md"):
-        cmd = ["gh", "api", "-H", "Accept: application/vnd.github.raw", f"repos/{REPO}/contents/{path}"]
+        cmd = ["gh", "api", "-H", "Accept: application/vnd.github.raw", f"https://api.github.com/repos/{REPO}/contents/{path}"]
         code, stdout, stderr = _gh_run(cmd, retries=1, quiet=True)
         if code != 0 and "HTTP 404" not in stderr:
             code, stdout, stderr = _gh_run(cmd)  # not a missing file: retry like other gh calls
@@ -189,7 +189,7 @@ def check_gh_auth():
 
 def fetch_authenticated_login() -> str | None:
     """Return the GitHub login of the currently authenticated gh user, or None on error."""
-    code, stdout, _ = _gh_run(["gh", "api", "user", "--jq", ".login"])
+    code, stdout, _ = _gh_run(["gh", "api", "https://api.github.com/user", "--jq", ".login"])
     if code != 0:
         return None
     login = stdout.strip()
@@ -214,7 +214,7 @@ def post_pr_comment(pr_number: int, body: str) -> bool:
             "api",
             "-X",
             "POST",
-            f"repos/{REPO}/issues/{pr_number}/comments",
+            f"https://api.github.com/repos/{REPO}/issues/{pr_number}/comments",
             "-f",
             f"body={body}",
         ],
@@ -226,6 +226,6 @@ def post_pr_comment(pr_number: int, body: str) -> bool:
 def update_pr_comment(comment_id: int, body: str) -> bool:
     """Update an existing pull request comment by ID. Returns True on success."""
     code, _, _ = _gh_run(
-        [ "gh", "api", "-X", "PATCH", f"repos/{REPO}/issues/comments/{comment_id}", "-f", f"body={body}", ]
+        [ "gh", "api", "-X", "PATCH", f"https://api.github.com/repos/{REPO}/issues/comments/{comment_id}", "-f", f"body={body}", ]
     )
     return code == 0
