@@ -89,6 +89,17 @@ def save_published_groups(
         print(f"  WARNING: could not save conflict cache to {cache_path}: {e}")
 
 
+def _as_text(value: object) -> str:
+    """Normalize model text fields (including string lists) to stripped text."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        return "; ".join(
+            item.strip() for item in value if isinstance(item, str) and item.strip()
+        )
+    return ""
+
+
 def format_conflict_comment(
     pr_number: int, group: dict, repo: str = REPO
 ) -> str:
@@ -113,8 +124,8 @@ def format_conflict_comment(
         or group.get("problem")
         or "Potential overlap detected."
     )
-    merge_sequence = (analysis.get("if_merge_sequence") or "").strip()
-    recommendation = (analysis.get("recommendation") or "").strip()
+    merge_sequence = _as_text(analysis.get("if_merge_sequence"))
+    recommendation = _as_text(analysis.get("recommendation"))
 
     lines = [
         f"### ⚠️ {BOT_MARKER}",
@@ -244,7 +255,7 @@ def _apply_plan(
     published_count = 0
     failed_count = 0
     failed_group_keys: set[tuple[int, ...]] = set()
-    written_pr_numbers: set[int] = set()
+    attempted_pr_numbers: set[int] = set()
 
     for idx, item in enumerate(plan):
         if item.comment_id is not None:
@@ -254,9 +265,10 @@ def _apply_plan(
             ok = post_pr_comment(item.pr_number, item.body)
             action = "Posted" if ok else "Failed to post"
 
+        # A timed-out write may still have applied on GitHub, so invalidate before checking ok.
+        attempted_pr_numbers.add(item.pr_number)
         if ok:
             published_count += 1
-            written_pr_numbers.add(item.pr_number)
         else:
             failed_group_keys.add(tuple(_group_key(item.group)))
             failed_count += 1
@@ -265,16 +277,15 @@ def _apply_plan(
         if idx < len(plan) - 1:
             time.sleep(COMMENT_DELAY_SECONDS)
 
-    return published_count, failed_count, failed_group_keys, written_pr_numbers
+    return published_count, failed_count, failed_group_keys, attempted_pr_numbers
 
 
 def publish_conflict_comments(
     conflict_groups: list[dict],
-    repo: str = REPO,
     cache_path: str = CACHE_FILE,
 ) -> None:
     """Filter unchanged groups, preview comments, confirm, and post/update on GitHub."""
-    previous_groups = load_previous_groups(repo, cache_path)
+    previous_groups = load_previous_groups(REPO, cache_path)
     active_groups, skipped_groups = partition_conflict_groups(
         conflict_groups, previous_groups
     )
@@ -308,7 +319,7 @@ def publish_conflict_comments(
         return
 
     plan, fetch_failed_keys, fetch_failed_count = _build_comment_plan(
-        targets, repo, current_user
+        targets, REPO, current_user
     )
     if not plan:
         summary("Comments published", f"0 PR(s) ({fetch_failed_count} failed/skipped)")
@@ -319,7 +330,7 @@ def publish_conflict_comments(
         summary("Comments aborted", f"{len(plan)} PR(s)")
         return
 
-    published_count, apply_failed_count, apply_failed_keys, written_pr_numbers = (
+    published_count, apply_failed_count, apply_failed_keys, attempted_pr_numbers = (
         _apply_plan(plan)
     )
     failed_group_keys = fetch_failed_keys | apply_failed_keys
@@ -330,14 +341,14 @@ def publish_conflict_comments(
         for g in active_groups
         if _group_key(g) and tuple(_group_key(g)) not in failed_group_keys
     ]
-    if succeeded_active_keys or written_pr_numbers:
+    if succeeded_active_keys or attempted_pr_numbers:
         merged_keys = _merge_group_keys(
             previous_groups,
             succeeded_active_keys,
-            invalidated_prs=written_pr_numbers,
+            invalidated_prs=attempted_pr_numbers,
         )
         if merged_keys != previous_groups:
-            save_published_groups(repo, merged_keys, cache_path)
+            save_published_groups(REPO, merged_keys, cache_path)
 
     result = (
         f"{published_count} PR(s) ({failed_count} failed/skipped)"
