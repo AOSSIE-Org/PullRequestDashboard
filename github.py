@@ -176,7 +176,7 @@ def extract_linked_issue(body):
     if not body:
         return None
     m = re.search(
-        r"\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s*:?\s+#(\d+)\b",
+        r"\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)(?:\s*:\s+|\s+)#(\d+)\b",
         body,
         re.IGNORECASE,
     )

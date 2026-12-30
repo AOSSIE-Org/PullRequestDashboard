@@ -25,5 +25,6 @@ from github import extract_linked_issue
         ("No linked issue here", None),
     ],
 )
-def test_extract_linked_issue(body, expected):
+def test_extract_linked_issue(body: str | None, expected: int | None) -> None:
+    """Verify word-boundary, keyword, and colon handling for linked issues."""
     assert extract_linked_issue(body) == expected
