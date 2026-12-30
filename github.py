@@ -175,7 +175,11 @@ def fetch_repo_context():
 def extract_linked_issue(body):
     if not body:
         return None
-    m = re.search(r"(?:fixes|closes|resolves)\s+#(\d+)", body, re.IGNORECASE)
+    m = re.search(
+        r"\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)(?:\s*:\s+|\s+)#(\d+)\b",
+        body,
+        re.IGNORECASE,
+    )
     return int(m.group(1)) if m else None
 
 
