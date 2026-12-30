@@ -18,9 +18,9 @@ from config   import REPO, PR_STATE, OLLAMA_URL
 from github   import fetch_prs, fetch_pr_files, fetch_coderabbit_sections, check_gh_auth, fetch_repo_context
 from ollama   import check_ollama
 from render   import build_conflict_html, build_isolated_html
+from markdown_comment import publish_conflict_comments
 
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
-
 
 
 def _build_fallback_pr(raw):
@@ -77,11 +77,17 @@ def _build_pr_data(raw):
         "_incomplete": files_error or cr_error,
     }
 
-
 def main():
     if {"-h", "--help"} & set(sys.argv[1:]) or not REPO or REPO.count("/") != 1:
-        print("Usage: python main.py owner/repo   (or set TARGET_REPO=owner/repo in .env)")
+        print(
+            "Usage: python main.py owner/repo [-pc|--post-comments]"
+            "   (or set TARGET_REPO=owner/repo in .env)"
+        )
         return
+
+    publish_comments = bool(
+        {"-pc", "--post-comments"} & set(sys.argv[1:])
+    )
 
     if not check_gh_auth():
         print("ERROR: gh not authenticated. Run: gh auth login")
@@ -130,6 +136,10 @@ def main():
     print(f"\nClustering {len(pr_data)} PRs by semantic similarity...")
     from grouping import resolve_groups  # slow import (torch); only once the checks have passed
     conflict_groups, isolated = resolve_groups(pr_data, repo_context)
+
+    if publish_comments:
+        print("\nPublishing comments to GitHub...")
+        publish_conflict_comments(conflict_groups)
 
     print(f"\n  Conflict groups : {len(conflict_groups)}")
     print(f"  Isolated PRs    : {len(isolated)}")

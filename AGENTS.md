@@ -14,6 +14,7 @@ pip install -r requirements.txt
 gh auth login                   # GitHub CLI must be authenticated
 ollama pull llama3.2            # or whatever OLLAMA_MODEL is set to
 python main.py owner/repo       # or set TARGET_REPO in .env
+python main.py owner/repo --post-comments  # or -pc; previews and prompts [y/N] before posting
 ```
 
 Configuration lives in `config.py`, read from the command line, then `.env`, then defaults
@@ -25,13 +26,20 @@ Configuration lives in `config.py`, read from the command line, then `.env`, the
 ## Code Map
 
 - `main.py` — entry point; orchestrates the pipeline described in its module docstring
-  (load context → fetch PRs → cluster → analyse groups → analyse isolated PRs → render → open).
+  (load context → fetch PRs → cluster → analyse groups → analyse isolated PRs → optional PR
+  comments via `-pc`/`--post-comments` → render → open).
 - `config.py` — run settings (see above) and a minimal `.env` reader.
 - `github.py` — `gh` CLI wrapper: fetches PRs, changed files, CodeRabbit/Devin review summaries,
-  and the project context (`fetch_repo_context`: local `context.md`, else the target repo's
-  `AGENTS.md`, else its `README.md`). Prompts only use the first ~1,000 characters of it.
+  the project context (`fetch_repo_context`: local `context.md`, else the target repo's
+  `AGENTS.md`, else its `README.md`), and PR comment read/write helpers
+  (`fetch_authenticated_login`, `fetch_pr_comments`, `post_pr_comment`, `update_pr_comment`).
+  Prompts only use the first ~1,000 characters of project context.
 - `grouping.py` — embeds PR titles/review summaries with `sentence-transformers`
   (`all-MiniLM-L6-v2`) and clusters them into conflict groups.
+- `markdown_comment.py` — formats concise conflict-summary PR comments (`PR_CONFLICT_BOT`
+  marker, risk badge, linked conflicting PRs, reason, recommendation), skips unchanged
+  groups using `.pr_conflict_cache.json` (gitignored), updates existing comments authored by the
+  authenticated `gh` user, and previews comments before prompting `[y/N]`.
 - `ollama.py` — local model calls for per-group and per-isolated-PR analysis, with lenient JSON
   parsing for small-model output.
 - `render.py` — builds `conflicts_tree.html` and `isolated_prs.html`. **These two HTML files are

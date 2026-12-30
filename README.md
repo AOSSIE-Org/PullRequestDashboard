@@ -74,6 +74,16 @@ The two reports open in your browser when the run finishes:
 
 Each group and each isolated PR is one call to the local model, so a run over 20 PRs takes a few minutes on an ordinary computer.
 
+#### Optional: post conflict comments on GitHub
+
+If you'd rather see conflict warnings right on the pull requests instead of switching to the HTML report, PR Dashboard can leave a short comment on each conflicting PR (isolated PRs are left alone):
+
+```bash
+python main.py your-org/your-repo --post-comments   # or -pc
+```
+
+It prints a preview of each comment first (and whether it will post a new comment or update an existing one), then asks for confirmation (`[y/N]`) before touching GitHub. If a PR already has one of your comments from an earlier run, it updates that comment instead of leaving a duplicate. It also remembers which groups you've already commented on in `.pr_conflict_cache.json`, so re-running won't spam PRs whose group hasn't changed. You'll just need a `gh` login with permission to comment on the repo.
+
 ### Optional settings
 
 To avoid typing the repository every time, copy `.env.example` to `.env` and set `TARGET_REPO`. Other settings:
